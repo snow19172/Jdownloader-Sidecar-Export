@@ -44,12 +44,34 @@ if (link.isFinished()) {
         ? "" + linkComment + "\n"
         : "";
 
-    // Keep the description formatting unchanged
+    // Keep the download note and date, but omit URLs from the description
     var notesText = commentText +
                     "Downloaded via JDownloader\n" +
-                    "• Direct File Link: " + directLink + "\n" +
-                    "• Source Page: " + sourceUrl + "\n" +
                     "• Download Date: " + downloadDate;
+
+    // 3. Create tags, avoiding a duplicate Jdownloader tag
+    var tagNames = [];
+
+    if (packageName) {
+        tagNames.push(packageName);
+    }
+
+    var hasJdownloaderTag = false;
+    for (var i = 0; i < tagNames.length; i++) {
+        if (tagNames[i].toLowerCase() === "jdownloader") {
+            hasJdownloaderTag = true;
+            break;
+        }
+    }
+
+    if (!hasJdownloaderTag) {
+        tagNames.push("Jdownloader");
+    }
+
+    var tagElements = "";
+    for (var j = 0; j < tagNames.length; j++) {
+        tagElements += "    <tag>" + xmlEscape(tagNames[j]) + "</tag>\n";
+    }
 
     // The Sidecar Kodi parser reads repeated <url> elements.
     var urlElements = "";
@@ -62,21 +84,17 @@ if (link.isFinished()) {
         urlElements += "    <url>" + xmlEscape(sourceUrl) + "</url>\n";
     }
 
-    var tagElement = packageName
-        ? "    <tag>" + xmlEscape(packageName) + "</tag>\n"
-        : "";
-
-    // 3. Construct Kodi-style XML
+    // 4. Construct Kodi-style XML
     var xmlOutput =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         "<movie>\n" +
         "    <title>" + xmlEscape(fileNameBase) + "</title>\n" +
         "    <plot>" + xmlEscape(notesText) + "</plot>\n" +
         urlElements +
-        tagElement +
+        tagElements +
         "</movie>\n";
 
-    // 4. Write the XML sidecar
+    // 5. Write the XML sidecar
     try {
         writeFile(xmlOutputPath, xmlOutput, false);
     } catch (err) {
