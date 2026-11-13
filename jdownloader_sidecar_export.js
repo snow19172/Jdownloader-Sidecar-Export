@@ -1,4 +1,15 @@
 if (link.isFinished()) {
+    // XML-escape text so comments and URLs cannot break the sidecar.
+    function xmlEscape(value) {
+        return String(value)
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&apos;");
+    }
+
     // 1. Gather file and folder paths
     var fileDirectory = link.getPackage().getDownloadFolder();
     var fileNameWithExt = link.getName();
@@ -12,12 +23,14 @@ if (link.isFinished()) {
         fileNameBase = fileNameWithExt;
     }
 
-    var jsonOutputPath = fileDirectory + "/" + fileNameBase + ".info.json";
+    // Sidecar looks for a same-basename .xml file.
+    var xmlOutputPath = fileDirectory + "/" + fileNameBase + ".xml";
 
-    // 2. Fetch both the direct link and source tracking URLs
+    // 2. Fetch links and other metadata
     var directLink = link.getUrl() || "Unknown";
     var sourceUrl = link.getPluginURL() || link.getContentURL() || "Unknown";
-    var packageName = link.getPackage().getName();
+    var packageName = link.getPackage().getName() || "";
+    var linkComment = link.getComment() || "";
 
     // Generate date in YYYY-MM-DD format
     var dateObj = new Date();
@@ -26,27 +39,47 @@ if (link.isFinished()) {
     var dd = ("0" + dateObj.getDate()).slice(-2);
     var downloadDate = yyyy + "-" + mm + "-" + dd;
 
-    // 3. Create a descriptive multi-line note string for Stash
-    var notesText = "Downloaded via JDownloader\n" +
-                    "• Direct File Link: " + directLink+ "\n" +
+    // Put the comment first in the description, when one exists
+    var commentText = linkComment
+        ? "" + linkComment + "\n"
+        : "";
+
+    // Keep the description formatting unchanged
+    var notesText = commentText +
+                    "Downloaded via JDownloader\n" +
+                    "• Direct File Link: " + directLink + "\n" +
                     "• Source Page: " + sourceUrl + "\n" +
                     "• Download Date: " + downloadDate;
-                    
-    // 4. Construct the updated yt-dlp schema
-    var infoJson = {
-        "id": fileNameBase,
-        "title": fileNameBase,
-        "url": directLink,
-        "webpage_url": directLink,
-        "extractor": "jdownloader",
-        "tags": [packageName],
-        "description": notesText
-    };
 
-    // 5. Output the JSON file
+    // The Sidecar Kodi parser reads repeated <url> elements.
+    var urlElements = "";
+
+    if (directLink !== "Unknown") {
+        urlElements += "    <url>" + xmlEscape(directLink) + "</url>\n";
+    }
+
+    if (sourceUrl !== "Unknown" && sourceUrl !== directLink) {
+        urlElements += "    <url>" + xmlEscape(sourceUrl) + "</url>\n";
+    }
+
+    var tagElement = packageName
+        ? "    <tag>" + xmlEscape(packageName) + "</tag>\n"
+        : "";
+
+    // 3. Construct Kodi-style XML
+    var xmlOutput =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        "<movie>\n" +
+        "    <title>" + xmlEscape(fileNameBase) + "</title>\n" +
+        "    <plot>" + xmlEscape(notesText) + "</plot>\n" +
+        urlElements +
+        tagElement +
+        "</movie>\n";
+
+    // 4. Write the XML sidecar
     try {
-        writeFile(jsonOutputPath, JSON.stringify(infoJson, null, 4), false);
+        writeFile(xmlOutputPath, xmlOutput, false);
     } catch (err) {
-        log("Stash JSON Link Tweak Error: " + err.message);
+        log("Stash Sidecar XML Error: " + err.message);
     }
 }
